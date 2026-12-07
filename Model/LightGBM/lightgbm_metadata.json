@@ -1,0 +1,100 @@
+{
+  "model": "LightGBM",
+  "features": [
+    "Soil_Moisture",
+    "Slope_Angle",
+    "Rainfall"
+  ],
+  "threshold": 0.18,
+  "params": {
+    "n_estimators": 300,
+    "learning_rate": 0.07024532775075897,
+    "num_leaves": 7,
+    "max_depth": 6,
+    "min_child_samples": 20,
+    "subsample": 0.7323214721992555,
+    "colsample_bytree": 0.34,
+    "reg_lambda": 1.909831984808475,
+    "reg_alpha": 0.1
+  },
+  "sensor_sigma_assumed": {
+    "Soil_Moisture": 0.04,
+    "Slope_Angle": 1.5,
+    "Rainfall_add": 3.0,
+    "Rainfall_mul": 0.07
+  },
+  "cv_5fold": {
+    "clean": {
+      "Accuracy": 0.9974999999999999,
+      "Precision": 0.9950463921478414,
+      "Recall": 1.0,
+      "F1-Score": 0.9975116580561523,
+      "ROC-AUC": 1.0
+    },
+    "combined": {
+      "Accuracy": 0.978125,
+      "Precision": 0.9605275557722498,
+      "Recall": 0.9974999999999999,
+      "F1-Score": 0.9786069535086703,
+      "ROC-AUC": 0.9986796874999999
+    }
+  },
+  "holdout": {
+    "clean": {
+      "Accuracy": 1.0,
+      "Precision": 1.0,
+      "Recall": 1.0,
+      "F1-Score": 1.0,
+      "ROC-AUC": 1.0
+    },
+    "combined": {
+      "Accuracy": 0.9825,
+      "Precision": 0.9707317073170731,
+      "Recall": 0.995,
+      "F1-Score": 0.9827160493827161,
+      "ROC-AUC": 0.9979374999999999
+    },
+    "missing_15": {
+      "Accuracy": 0.9975,
+      "Precision": 0.9950248756218906,
+      "Recall": 1.0,
+      "F1-Score": 0.9975062344139651,
+      "ROC-AUC": 0.99995
+    },
+    "moist_dead": {
+      "Accuracy": 0.9475,
+      "Precision": 0.9049773755656109,
+      "Recall": 1.0,
+      "F1-Score": 0.9501187648456056,
+      "ROC-AUC": 0.99895
+    },
+    "moist_drift": {
+      "Accuracy": 0.9775,
+      "Precision": 0.9569377990430622,
+      "Recall": 1.0,
+      "F1-Score": 0.9779951100244498,
+      "ROC-AUC": 0.999775
+    },
+    "noise_1x": {
+      "Accuracy": 0.9975,
+      "Precision": 0.9950248756218906,
+      "Recall": 1.0,
+      "F1-Score": 0.9975062344139651,
+      "ROC-AUC": 1.0
+    },
+    "noise_3x": {
+      "Accuracy": 0.975,
+      "Precision": 0.9656862745098039,
+      "Recall": 0.985,
+      "F1-Score": 0.9752475247524752,
+      "ROC-AUC": 0.9973
+    },
+    "outliers_5": {
+      "Accuracy": 0.975,
+      "Precision": 0.9567307692307693,
+      "Recall": 0.995,
+      "F1-Score": 0.9754901960784313,
+      "ROC-AUC": 0.9994875000000001
+    }
+  }
+}
