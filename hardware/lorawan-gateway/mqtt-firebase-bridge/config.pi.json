@@ -1,0 +1,10 @@
+{
+  "mqtt": { "host": "localhost", "port": 1883, "topic": "application/+/device/+/event/up" },
+  "firebase": {
+    "mode": "rtdb",
+    "credentials": "/home/thesis/mqtt-firebase-bridge/serviceAccount.json",
+    "database_url": "https://geosentry-la2b3-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "path": "telemetry"
+  },
+  "csv_fields": ["rainfall", "soil_moisture", "vibration", "pitch", "roll", "yaw"]
+}

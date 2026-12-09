@@ -1,0 +1,13 @@
+# Credentials live on the Pi only and must never be committed (public repo). See README "Secrets".
+serviceAccount.json
+*firebase-adminsdk*.json
+*.keys
+.chirpstack_*
+mqtt-firebase-bridge/config.json
+mqtt-firebase-bridge/config.local.json
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc

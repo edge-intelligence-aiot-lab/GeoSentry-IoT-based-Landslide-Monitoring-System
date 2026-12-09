@@ -1,0 +1,8 @@
+# Real OTAA keys: copy node/lorawan_keys.example.h to node/lorawan_keys.h and never commit it (public repo)
+node/lorawan_keys.h
+**/lorawan_keys.h
+
+# Build output
+node/build/
+tests/test_frame
+tests/test_frame.exe

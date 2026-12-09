@@ -1,0 +1,2 @@
+# Keep the minor version in step with the ChirpStack server (v4.20 on the Pi). Tested with 4.20.2.
+chirpstack-api~=4.20.2

@@ -1,0 +1,14 @@
+[Unit]
+Description=ChirpStack MQTT to Firebase bridge
+After=network-online.target mosquitto.service chirpstack.service
+Wants=network-online.target
+
+[Service]
+User=thesis
+WorkingDirectory=/home/thesis/mqtt-firebase-bridge
+ExecStart=/home/thesis/mqtt-firebase-bridge/venv/bin/python bridge.py config.json
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
