@@ -15,9 +15,10 @@ from sklearn.experimental import enable_iterative_imputer  # noqa: F401
 from sklearn.impute import IterativeImputer
 from sklearn.pipeline import Pipeline
 
-# Setups of PATHS
-DATASET_PATH = Path("C:\\Users\\yanna\\OneDrive\\Documents\\School Activities\\Thesis\\GeoSentry-IoT-based-Landslide-Monitoring-System\\Model\\Modified_landslide_dataset_1.csv")
-MODEL_PATH = Path("C:\\Users\\yanna\\OneDrive\\Documents\\School Activities\\Thesis\\GeoSentry-IoT-based-Landslide-Monitoring-System\\Model\\RandomForest\\randomforest.joblib")
+# Setups of PATHS (relative to this script, so it runs on any computer and from any folder)
+HERE = Path(__file__).resolve().parent
+DATASET_PATH = HERE.parent / "Modified_landslide_dataset_1.csv"
+MODEL_PATH = HERE / "randomforest.joblib"
 METADATA_PATH = MODEL_PATH.with_name("randomforest_metadata.json")
 CONFUSION_PATH = MODEL_PATH.with_name("rf_confusion_matrix.png")
 IMPORTANCE_PATH = MODEL_PATH.with_name("rf_feature_importances.png")

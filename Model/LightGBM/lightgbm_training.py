@@ -12,9 +12,10 @@ from sklearn.metrics import (accuracy_score, recall_score, f1_score, precision_s
                              confusion_matrix, classification_report, log_loss)
 from lightgbm import LGBMClassifier
 
-# Setups of PATHS
-DATASET_PATH = Path("C:\\Users\\yanna\\OneDrive\\Documents\\School Activities\\Thesis\\GeoSentry-IoT-based-Landslide-Monitoring-System\\Model\\Modified_landslide_dataset_1.csv")
-MODEL_PATH = Path("C:\\Users\\yanna\\OneDrive\\Documents\\School Activities\\Thesis\\GeoSentry-IoT-based-Landslide-Monitoring-System\\Model\\LightGBM\\lightgbm.joblib")
+# Setups of PATHS (relative to this script, so it runs on any computer and from any folder)
+HERE = Path(__file__).resolve().parent
+DATASET_PATH = HERE.parent / "Modified_landslide_dataset_1.csv"
+MODEL_PATH = HERE / "lightgbm.joblib"
 METADATA_PATH = MODEL_PATH.with_name("lightgbm_metadata.json")
 CONFUSION_PATH = MODEL_PATH.with_name("lightgbm_confusion_matrix.png")
 IMPORTANCE_PATH = MODEL_PATH.with_name("lightgbm_feature_importance.png")
