@@ -5,7 +5,14 @@ LoRaWAN uplinks to the gateway in [`../lorawan-gateway`](../lorawan-gateway).
 
 ## Status
 
-Firmware written and compiled for the T-Beam v1.2 (2026-12-09). Not yet flashed or tested over the air.
+Running on the T-Beam v1.2 and tested over the air on the bench (2026-12-09), with no sensors wired yet:
+
+- Joins ChirpStack in about 5 s and sends an uplink every 15 s (RSSI about -55 dBm, SNR about 13.5 dB, node next to
+  the gateway). Uplinks arrive decoded in Firebase.
+- Four uplinks were compared field by field with the `$GS1` frames printed over USB: each carried exactly the last
+  reading before it was sent.
+- Readings stay on a steady 1 s cadence (1001-1002 ms over 78 frames) with the IMU and SD card missing.
+- Not checked on hardware yet: the tilt and acceleration fields (needs the BNO055) and the SD log.
 
 ## What it does
 
@@ -16,7 +23,9 @@ Firmware written and compiled for the T-Beam v1.2 (2026-12-09). Not yet flashed 
   sensors or the buzzer.
 - Detects the radio chip (SX1276 or SX1262) at boot, and keeps its LoRaWAN join counters in flash so ChirpStack
   accepts it again after a reset.
-- Keeps running if a sensor or the SD card fails, and sets a fault flag instead.
+- Keeps running if a sensor or the SD card fails, and sets a fault flag instead. A missing IMU or SD card is retried
+  in the background without delaying the 1 s readings, and an IMU that drops off the bus is flagged as a fault
+  rather than read as a level slope.
 
 Message formats: [`payload.md`](payload.md).
 
@@ -76,10 +85,16 @@ $GS1,12,12034,3120,4095,0,0,1.25,-0.50,181.20,0.10,0.00,9.80,4*5C        (every 
 
 - `pmu=1` means the power chip was found. It must switch the radio on, so nothing radio-related works without it.
 - `imu=0` means the BNO055 is not detected; `sd=0` is normal without an SD module.
+- The first uplink after a join usually ends with `, downlink received`: ChirpStack sends its radio settings then.
 - In ChirpStack, the device's **Events** tab should show a `join`, then an `up` event every 15 s whose `object`
-  matches the latest `$GS1` line.
+  matches the `$GS1` line printed just before the uplink.
+- With nothing wired, the soil and rain readings jump around (floating pins), so the node reports rain and keeps
+  the buzzer pin on most of the time. That stops once the sensors are connected.
 - Sensor checks: dip the soil probe in water, drip water on the raindrop plate, tap the SW-420, tilt the BNO055
   more than 5 degrees. Each should change its field, and the alarms should switch the buzzer on.
+- Fault checks: unplug the BNO055 while it runs (the next frame shows the IMU fault flag and no tilt alarm), then
+  plug it back in (it recovers within 2 s). Insert an SD card while it runs: within 10 s it prints
+  `# sd: card mounted, logging to /gs_....csv` and the SD fault flag clears.
 - Type `ZERO` in the serial monitor to take the current angle as the new level.
 - Press RST: it should print `nonces restored` and join again without an error in ChirpStack.
 

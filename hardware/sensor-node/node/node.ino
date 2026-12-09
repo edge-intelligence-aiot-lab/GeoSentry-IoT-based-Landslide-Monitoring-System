@@ -1,6 +1,7 @@
 // GeoSentry edge node (LilyGO T-Beam v1.2: ESP32 + AXP2101 power chip + SX1276 or SX1262 radio).
 // Reads soil moisture, rain, vibration and BNO055 tilt once per second; raises a local buzzer alarm; logs every
-// frame to SD and mirrors it on USB serial. Never blocks on a failed sensor.
+// frame to SD and mirrors it on USB serial. Never blocks on a failed sensor: a missing IMU is probed in well under
+// a millisecond, and SD card retries run in their own low-priority task.
 // A separate FreeRTOS task (core 0) joins ChirpStack over LoRaWAN (AS923, OTAA) and sends a 23-byte summary every
 // UPLINK_INTERVAL_MS, so the radio's receive windows never stall the sensor loop.
 //
@@ -30,8 +31,9 @@ XPowersPMU pmu;
 static volatile uint16_t vibPulses = 0;
 static void IRAM_ATTR onVibration() { vibPulses = vibPulses + 1; }
 
-static bool pmuOk = false, imuOk = false, sdOk = false;
-static uint32_t seq = 0, lastSample = 0, lastImuTry = 0, lastSdTry = 0, bootMs = 0;
+static bool pmuOk = false, imuOk = false;
+static volatile bool sdOk = false;   // set true only by initSd(), false only by the loop on a failed write
+static uint32_t seq = 0, lastSample = 0, lastImuTry = 0, bootMs = 0;
 static bool baselineSet = false;
 static float baseRoll = 0, basePitch = 0;
 static char logPath[24];
@@ -183,21 +185,43 @@ static bool initPmu() {
   return true;
 }
 
-static bool initImu() {
-  imuOk = bno.begin();
+// One-byte address probe: answers in well under 1 ms whether or not a device is there.
+static bool i2cPresent(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
+
+// At boot, begin() may wait up to ~850 ms for the BNO055 to finish its own power-up. Retries probe the address
+// first: begin() keeps trying for that long when nothing answers, which stalled the sensor loop every IMU_RETRY_MS
+// while the BNO055 was unplugged.
+static bool initImu(bool atBoot) {
+  imuOk = (atBoot || i2cPresent(BNO055_ADDR)) && bno.begin();
   if (imuOk) bno.setExtCrystalUse(true);
   return imuOk;
 }
 
+// Mounts the card and opens the log. Takes ~1 s when no card answers, so after boot it only runs in sdTask.
 static bool initSd() {
-  sdOk = SD.begin(SD_CS, sdSPI);
-  if (sdOk && logPath[0] == 0) {
+  SD.end();   // a card that failed mid-run must be released before it can be mounted again
+  bool ok = SD.begin(SD_CS, sdSPI);
+  if (ok && logPath[0] == 0) {
     snprintf(logPath, sizeof(logPath), "/gs_%lu.csv", (unsigned long)(esp_random() % 100000));
     File f = SD.open(logPath, FILE_WRITE);
     if (f) { f.println("seq,ms,soil,rain,rain_d,vib,roll,pitch,yaw,ax,ay,az,flags"); f.close(); }
-    else sdOk = false;
+    else { ok = false; logPath[0] = 0; }
   }
-  return sdOk;
+  sdOk = ok;   // publish only once the log file is ready
+  return ok;
+}
+
+// Background SD retries (core 1, priority 0): the 1 s sensor loop has priority 1, so it always preempts this task
+// and never waits for a slow SD.begin(). The loop touches the card only while sdOk is true, this task only while
+// it is false, so the two never use the card at the same time.
+static void sdTask(void *) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(SD_RETRY_MS));
+    if (!sdOk && initSd()) Serial.printf("# sd: card mounted, logging to %s\n", logPath);
+  }
 }
 
 static uint16_t readSoil() {
@@ -231,15 +255,20 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.setTimeOut(50);     // a hung I2C device must not freeze the loop (see 3.5.5)
   pmuOk = initPmu();       // before the radio: ALDO2 is its supply
-  initImu();
+  initImu(true);
 
   sdSPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
   logPath[0] = 0;
-  initSd();
+  initSd();                // one blocking try at boot is fine; later retries run in sdTask
+  xTaskCreatePinnedToCore(sdTask, "sdcard", 8192, NULL, tskIDLE_PRIORITY, NULL, 1);
 
   bootMs = millis();
   Serial.printf("# GeoSentry node %s pmu=%d imu=%d sd=%d\n", NODE_ID, pmuOk, imuOk, sdOk);
-  xTaskCreatePinnedToCore(loraTask, "lorawan", 8192, NULL, 1, NULL, 0);
+  // Priority 0 (same as core 0's idle task) on purpose: RadioLib spin-waits up to 6 s for its Rx windows, calling
+  // yield(), which only lets tasks of equal or higher priority run. At priority 1 the idle task starved and the task
+  // watchdog rebooted the board mid-join; at 0 it gets its turn, and the Rx window timing stays exact.
+  // (RadioLib's sleep callback is no fix: it sleeps through TxDone, so the Rx windows would open late.)
+  xTaskCreatePinnedToCore(loraTask, "lorawan", 8192, NULL, tskIDLE_PRIORITY, NULL, 0);
 }
 
 void loop() {
@@ -247,8 +276,7 @@ void loop() {
   uint32_t now = millis();
 
   // Non-blocking recovery of faulted peripherals.
-  if (!imuOk && now - lastImuTry >= IMU_RETRY_MS) { lastImuTry = now; initImu(); }
-  if (!sdOk && now - lastSdTry >= SD_RETRY_MS) { lastSdTry = now; initSd(); }
+  if (!imuOk && now - lastImuTry >= IMU_RETRY_MS) { lastImuTry = now; initImu(false); }
 
   if (now - lastSample < SAMPLE_INTERVAL_MS) { delay(5); return; }
   lastSample = now;
@@ -261,6 +289,8 @@ void loop() {
   t.rain_d = t.rain_raw < RAIN_WET_RAW ? 1 : 0;   // MH-RD reads lower when wet; DO pin not wired
   noInterrupts(); t.vib = vibPulses; vibPulses = 0; interrupts();
 
+  // A BNO055 that drops off the bus reads as all zeros (a level slope, so a false tilt alarm); the probe catches it.
+  if (imuOk && !i2cPresent(BNO055_ADDR)) imuOk = false;
   if (imuOk) {
     imu::Vector<3> e = bno.getVector(Adafruit_BNO055::VECTOR_EULER);          // x=heading y=roll z=pitch
     imu::Vector<3> a = bno.getVector(Adafruit_BNO055::VECTOR_ACCELEROMETER);

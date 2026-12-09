@@ -15,9 +15,9 @@ T-Beam node --LoRaWAN AS923--> RAK5146 --> packet forwarder --> ChirpStack v4 --
 
 ## Current Status
 
-**Gateway operational (verified 2026-12-09).** The RAK5146 is registered in ChirpStack and reports ONLINE, the
-Firebase bridge runs as a service, and the sensor node is registered. Pending: the first real uplink from the node
-(firmware written and compiled, not yet flashed) and feeding uplinks into the dashboard.
+**End-to-end path verified (2026-12-09).** Sensor node N1 joins through the RAK5146, ChirpStack decodes its
+uplinks, and the bridge writes them to Firebase every 15 s (bench test: RSSI about -55 dBm, SNR about 13.5 dB).
+Pending: feeding uplinks into the dashboard.
 
 ## Hardware
 
@@ -120,8 +120,8 @@ Backup images and the Pi's own configuration files are also stored separately.
 - Wrote and installed the payload codec; unit tests pass.
 - Deployed the MQTT-to-Firebase bridge as a service; test write verified in Firebase.
 - Deployed the Flask dashboard on the Pi as a service (still on simulated data).
+- Flashed the sensor node; its join and decoded uplinks reach ChirpStack and Firebase (2026-12-09).
 
 ### Pending
-- Flash the sensor node and confirm its join and decoded uplinks in ChirpStack.
 - Feed ChirpStack uplinks into the Flask dashboard (replace its simulator).
 - Measure end-to-end latency (target < 5 s, section 3.5.2).
