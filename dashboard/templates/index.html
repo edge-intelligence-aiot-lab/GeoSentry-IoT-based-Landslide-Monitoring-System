@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}GeoSentry · Live{% endblock %}
+
+{% block topbar_status %}
+<span class="conn" id="conn" data-state="connecting" role="status">
+  <span class="conn-dot" aria-hidden="true"></span><span id="conn-label">Connecting</span>
+</span>
+{% endblock %}
+
+{% block content %}
+<div class="panes">
+  <!-- Real-Time Telemetry Pane (Home), Table 3.6 -->
+  <section class="pane" aria-labelledby="telemetry-title">
+    <header class="pane-head">
+      <div class="section-head"><span class="section-no" aria-hidden="true">01</span><h1 id="telemetry-title">Real-time telemetry</h1></div>
+      <p class="pane-sub">The latest reading from the flume-bed node, the model's landslide probability and the node's own alarm.</p>
+    </header>
+
+    <p class="sr-only" id="status-announce" aria-live="polite"></p>
+    <article class="panel banner" id="banner" data-status="NONE" aria-label="Risk status">
+      <div class="banner-top">
+        <span class="status-plate">
+          <svg class="icon" id="status-icon" aria-hidden="true"><use href="#i-clock"/></svg>
+          <span id="status-label">Waiting</span>
+        </span>
+        <span class="banner-meta" id="banner-meta">Waiting for the first reading</span>
+      </div>
+      <div class="banner-body">
+        <div class="hero">
+          <span class="hero-label">Landslide probability</span>
+          <span class="hero-value" id="risk-value">—</span>
+          <span class="hero-sub" id="risk-thresholds"></span>
+        </div>
+        <div class="scale" id="risk-scale"></div>
+      </div>
+      <ul class="banner-notes" id="banner-notes"></ul>
+    </article>
+
+    <article class="panel meters" id="gauges" aria-label="Sensor gauges"></article>
+
+    <article class="panel">
+      <header class="panel-head">
+        <h2>Last 10 minutes</h2>
+        <span class="panel-sub">Hover, or focus the charts and use ← →, to read values</span>
+      </header>
+      <div class="multiples" id="multiples" tabindex="0" role="group"
+           aria-label="Time series for the last 10 minutes. The table view below lists the latest values."></div>
+      <details class="table-view" id="series-details">
+        <summary>Table view</summary>
+        <div class="table-wrap" id="series-table"></div>
+      </details>
+    </article>
+  </section>
+
+  <!-- Explainability Layer Pane (XAI), Table 3.6 -->
+  <section class="pane" aria-labelledby="xai-title">
+    <header class="pane-head">
+      <div class="section-head"><span class="section-no" aria-hidden="true">02</span><h1 id="xai-title">Explainability layer</h1></div>
+      <p class="pane-sub" id="xai-state">SHAP runs only when the landslide probability reaches the warning threshold.</p>
+    </header>
+
+    {% if model.placeholder %}
+    <div class="callout">
+      <svg class="icon" aria-hidden="true"><use href="#i-model"/></svg>
+      <p><strong>Placeholder model.</strong> {{ model.description }} Its SHAP values are exact for this stand-in, so these
+        panels will work the same way once the XGBoost model replaces it.</p>
+    </div>
+    {% endif %}
+
+    <article class="panel">
+      <header class="panel-head">
+        <h2>Force plot</h2>
+        <span class="panel-sub" id="force-sub"></span>
+      </header>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch raise"></span>Raises risk</span>
+        <span class="legend-item"><span class="swatch lower"></span>Lowers risk</span>
+      </div>
+      <p class="force-values" id="force-values" hidden></p>
+      <div class="force" id="force" hidden></div>
+      <p class="empty" id="force-empty">No alert recorded yet. The force plot appears the first time the probability reaches the warning threshold.</p>
+    </article>
+
+    <article class="panel">
+      <header class="panel-head">
+        <h2>Feature contributions</h2>
+        <span class="panel-sub">Share of the total |SHAP| for the explained reading</span>
+      </header>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch raise"></span>Raises risk</span>
+        <span class="legend-item"><span class="swatch lower"></span>Lowers risk</span>
+      </div>
+      <div class="bars" id="bars" role="list" hidden></div>
+      <p class="empty" id="bars-empty">Waiting for the first alert.</p>
+      <details class="table-view" id="xai-details" hidden>
+        <summary>Table view</summary>
+        <div class="table-wrap" id="xai-table"></div>
+      </details>
+    </article>
+
+    <article class="panel">
+      <header class="panel-head">
+        <h2>Summary: mean |SHAP|</h2>
+        <span class="panel-sub" id="summary-sub"></span>
+      </header>
+      <div class="bars unsigned" id="summary" role="list" hidden></div>
+      <p class="empty" id="summary-empty">No alerts explained since the dashboard started.</p>
+      <details class="table-view" id="summary-details" hidden>
+        <summary>Table view</summary>
+        <div class="table-wrap" id="summary-table"></div>
+      </details>
+    </article>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+{% endblock %}

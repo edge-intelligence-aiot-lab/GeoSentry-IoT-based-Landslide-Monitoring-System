@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}GeoSentry · History{% endblock %}
+
+{% block content %}
+<!-- Historical Telemetry Page, Table 3.6 -->
+<header class="pane-head">
+  <div class="section-head"><span class="section-no" aria-hidden="true">03</span><h1>Historical telemetry</h1></div>
+  <p class="pane-sub">Every stored reading with the model's prediction, newest first, for post-simulation audits.</p>
+</header>
+
+<div class="filters" role="group" aria-label="Ledger filters">
+  <label>Show
+    <select id="f-status">
+      <option value="all">All readings</option>
+      <option value="elevated">Watch and warning</option>
+      <option value="warning">Warning only</option>
+      <option value="alerts">Alerts (model or node)</option>
+    </select>
+  </label>
+  <label>Rows
+    <select id="f-limit">
+      <option>25</option>
+      <option selected>50</option>
+      <option>100</option>
+      <option>200</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="f-live" checked> Auto-refresh</label>
+  <a class="button button-ink" id="csv-link" href="{{ url_for('history_csv', status='all') }}">
+    <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download CSV
+  </a>
+</div>
+
+<article class="panel panel-flush">
+  <div class="table-wrap" id="ledger-wrap">
+    <table class="data ledger">
+      <thead>
+        <tr>
+          <th scope="col">Time</th>
+          <th scope="col" class="num">Reading</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="num">Probability</th>
+          <th scope="col" class="num">Soil %</th>
+          <th scope="col" class="num">Rain %</th>
+          <th scope="col" class="num">Tilt °</th>
+          <th scope="col" class="num">Vibration</th>
+          <th scope="col">Alert</th>
+          <th scope="col">Main SHAP driver</th>
+          <th scope="col" class="num">Soil ADC</th>
+          <th scope="col" class="num">Rain ADC</th>
+          <th scope="col">Node · frame</th>
+          <th scope="col">Source</th>
+        </tr>
+      </thead>
+      <tbody id="ledger-body"></tbody>
+    </table>
+  </div>
+  <footer class="pager">
+    <span id="pager-label">Loading…</span>
+    <span class="pager-buttons">
+      <button class="button" id="newer" type="button" disabled>Newer</button>
+      <button class="button" id="older" type="button" disabled>Older</button>
+    </span>
+  </footer>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}
