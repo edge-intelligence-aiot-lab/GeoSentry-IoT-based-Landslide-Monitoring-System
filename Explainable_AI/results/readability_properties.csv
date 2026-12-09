@@ -1,0 +1,3 @@
+method,same_explanation_if_run_twice,top_factor_same_if_run_twice,physically_impossible_statements,parts_add_up_to_the_risk,states_a_cutoff_value,numbers_a_reader_must_interpret_per_factor,ms_per_reading
+SHAP,0.985,0.9961111111111112,0 of 70,True,False,2,20.8488999994006
+LIME (tuned),0.9001851851851852,0.9659259259259264,0 of 70,False,True,1,33.19179000100121

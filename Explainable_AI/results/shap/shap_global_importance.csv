@@ -1,0 +1,4 @@
+feature,mean_abs_shap
+Soil_Moisture,0.2756327255946389
+Slope_Angle,0.1418714663414099
+Rainfall,0.08127960544457587

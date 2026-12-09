@@ -1,0 +1,18 @@
+{
+  "shap_ms_per_reading": 20.8488999994006,
+  "lime_ms_per_reading": 33.19179000100121,
+  "shap_additivity_max_error": 8.869508461017972e-09,
+  "lime_tuned_mean_local_R2": 0.401024764873081,
+  "lime_tuned_min_local_R2": 0.14747396564663207,
+  "lime_default_mean_local_R2": 0.3020237287597792,
+  "shap_base_value": 0.49995186924934387,
+  "lime_config": {
+    "discretize": true,
+    "kernel_width": 0.4,
+    "num_samples": 5000
+  },
+  "shap_config": "Exact explainer, probability space, all 1600 training rows as background (SHAP_tree: 100 rows)",
+  "n_cases": 120,
+  "model": "XGBoost",
+  "tree_vs_exact_mean_abs_diff": 0.02760076765037508
+}

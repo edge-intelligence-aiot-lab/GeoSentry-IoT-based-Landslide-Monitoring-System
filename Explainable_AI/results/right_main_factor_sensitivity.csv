@@ -1,0 +1,37 @@
+reference,method,subset,hit,n
+train median,SHAP,all,0.9324324324324325,74
+train median,SHAP,borderline,0.9166666666666666,60
+train median,LIME_tuned,all,0.43243243243243246,74
+train median,LIME_tuned,borderline,0.3333333333333333,60
+train median,LIME_default,all,0.527027027027027,74
+train median,LIME_default,borderline,0.4666666666666667,60
+class-0 mean,SHAP,all,0.5666666666666667,90
+class-0 mean,SHAP,borderline,0.35,60
+class-0 mean,LIME_tuned,all,0.5555555555555556,90
+class-0 mean,LIME_tuned,borderline,0.38333333333333336,60
+class-0 mean,LIME_default,all,0.6,90
+class-0 mean,LIME_default,borderline,0.4666666666666667,60
+class-0 median,SHAP,all,0.5666666666666667,90
+class-0 median,SHAP,borderline,0.35,60
+class-0 median,LIME_tuned,all,0.5555555555555556,90
+class-0 median,LIME_tuned,borderline,0.38333333333333336,60
+class-0 median,LIME_default,all,0.6,90
+class-0 median,LIME_default,borderline,0.4666666666666667,60
+class-1 median,SHAP,all,0.7472527472527473,91
+class-1 median,SHAP,borderline,0.6333333333333333,60
+class-1 median,LIME_tuned,all,0.5274725274725275,91
+class-1 median,LIME_tuned,borderline,0.3333333333333333,60
+class-1 median,LIME_default,all,0.6263736263736264,91
+class-1 median,LIME_default,borderline,0.4666666666666667,60
+train mean,SHAP,all,0.788235294117647,85
+train mean,SHAP,borderline,0.7833333333333333,60
+train mean,LIME_tuned,all,0.49411764705882355,85
+train mean,LIME_tuned,borderline,0.35,60
+train mean,LIME_default,all,0.5058823529411764,85
+train mean,LIME_default,borderline,0.38333333333333336,60
+random class-0 rows(20),SHAP,all,0.6086956521739131,92
+random class-0 rows(20),SHAP,borderline,0.4166666666666667,60
+random class-0 rows(20),LIME_tuned,all,0.6521739130434783,92
+random class-0 rows(20),LIME_tuned,borderline,0.55,60
+random class-0 rows(20),LIME_default,all,0.42391304347826086,92
+random class-0 rows(20),LIME_default,borderline,0.21666666666666667,60
