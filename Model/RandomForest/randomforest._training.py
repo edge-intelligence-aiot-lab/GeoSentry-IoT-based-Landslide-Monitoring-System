@@ -162,7 +162,7 @@ def pick_threshold(actual, prob, min_precision=0.85):
         prec, rec = tp / (tp + fp), tp / (tp + fn)
         f2 = 5 * prec * rec / (4 * prec + rec)
         if f2 > best_f2 + 1e-12:
-            best, best_f2 = float(t), f2
+            best, best_f2 = round(float(t), 3), f2  # round: avoid 0.15999999999999998
     return best
 
 

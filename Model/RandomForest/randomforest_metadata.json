@@ -5,7 +5,7 @@
     "Slope_Angle",
     "Rainfall"
   ],
-  "threshold": 0.15999999999999998,
+  "threshold": 0.16,
   "params": {
     "max_depth": 10,
     "min_samples_leaf": 10,
