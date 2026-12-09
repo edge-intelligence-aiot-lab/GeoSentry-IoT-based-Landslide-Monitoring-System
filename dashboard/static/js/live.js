@@ -2,11 +2,10 @@
 "use strict";
 
 (() => {
-  const { el, svg, icon, fmt, tip, hookTip, textWidth, table, FEATURES, STATUS } = GS;
+  const { el, svg, icon, fmt, tip, hookTip, textWidth, table, FEATURES, feature, STATUS } = GS;
   const $ = (id) => document.getElementById(id);
   const WINDOW_MS = 10 * 60 * 1000;
   const timeOf = (p) => Date.parse(p.timestamp);
-  const sigmoid = (z) => 1 / (1 + Math.exp(-z));
 
   const state = {
     config: null,
@@ -139,6 +138,7 @@
     $("risk-thresholds").textContent =
       `Watch from ${fmt.percent(cfg.watch_threshold, 0)} · warning and SHAP from ${fmt.percent(cfg.warn_threshold, 0)}`;
     renderScale(p);
+    renderInputs(p);
     if (!p) {
       banner.dataset.status = "NONE";
       $("banner-meta").textContent = "Waiting for the first reading";
@@ -174,7 +174,7 @@
       // The "why" of the alert: the sensor with the largest share of the SHAP explanation.
       const top = topDriver(state.explanation, p.reading_id);
       const why = top
-        ? [" Main driver: ", el("strong", { text: FEATURES[top.sensor_name].label }), ` (${fmt.signedPct(top.contribution_percent, 0)}).`]
+        ? [" Main driver: ", el("strong", { text: feature(top.sensor_name).label }), ` (${fmt.signedPct(top.contribution_percent, 0)}).`]
         : [];
       notes.push(["i-alert", "critical", ["SHAP explanation computed.", ...why]]);
     } else if (p.risk_status === "WATCH") {
@@ -183,10 +183,19 @@
       notes.push(["i-check", "info", "Below the watch level. The SHAP layer is idle."]);
     }
     if (p.flags & 2) notes.push(["i-bell", "critical", "Node buzzer on: a sensor passed its on-site threshold."]);
-    if (p.flags & 1) notes.push(["i-alert", "serious", "The node reports an IMU fault, so tilt is unavailable."]);
+    if (p.flags & 1) notes.push(["i-alert", "serious", "The node reports an IMU fault, so tilt and the slope angle are unavailable."]);
     if (p.flags & 4) notes.push(["i-alert", "serious", "The node reports an SD card fault, so local logging has stopped."]);
     $("banner-notes").replaceChildren(
       ...notes.map(([ic, tone, content]) => el("li", { class: `note-${tone}` }, icon(ic), el("span", {}, content))),
+    );
+  }
+
+  // What the model scored, under the probability: each input as computed from the reading, "no data" when missing.
+  function renderInputs(p) {
+    const inputs = state.config.model.inputs;
+    $("model-inputs").replaceChildren(
+      el("span", { class: "inputs-label", text: "Model inputs" }),
+      ...inputs.map((i) => el("span", { class: "inputs-item" }, `${feature(i.measure).label} `, el("strong", { text: p ? fmt.feature(i.measure, p[i.measure]) : "—" }))),
     );
   }
 
@@ -599,8 +608,8 @@
   function contributionRows(c) {
     return [
       { key: c.shap_value >= 0 ? "var(--raise)" : "var(--lower)", label: "Contribution", value: fmt.signedPct(c.contribution_percent, 1) },
-      { key: null, label: "SHAP value (log-odds)", value: fmt.signed(c.shap_value, 3) },
-      { key: null, label: "Reading", value: fmt.feature(c.sensor_name, c.feature_value) },
+      { key: null, label: "SHAP value", value: fmt.points(c.shap_value, 1) },
+      { key: null, label: "Model input", value: fmt.feature(c.sensor_name, c.feature_value) },
     ];
   }
 
@@ -626,8 +635,8 @@
       xai.width = width;
       $("force-sub").textContent = `Reading #${e.reading_id} · ${fmt.time(e.timestamp)}`;
       $("force-values").textContent =
-        `Base value E[f(x)] ${fmt.fixed(e.base_value, 2)} (${fmt.percent(sigmoid(e.base_value))}) → ` +
-        `output f(x) ${fmt.fixed(e.output_value, 2)} (${fmt.percent(e.risk_probability)}). Log-odds scale.`;
+        `Base value E[f(x)] ${fmt.percent(e.base_value)} → output f(x) ${fmt.percent(e.output_value)}. ` +
+        "Probability scale: each SHAP value is in percentage points (pts).";
       renderForce(e);
       renderBars(e);
       renderXaiTable(e);
@@ -651,17 +660,19 @@
     return { x, "text-anchor": "middle" };
   }
 
-  // Force plot: red segments push from the base value up to f(x), blue ones push down; log-odds axis.
+  // Force plot: red segments push from the base value up to f(x), blue ones push down; probability axis, in %.
   function renderForce(e) {
     const host = $("force");
     const width = host.clientWidth;
     if (!width) return;
+    const pts = (c) => c.shap_value * 100;
     const parts = e.contributions.filter((c) => Math.abs(c.shap_value) > 1e-9);
     const pos = parts.filter((c) => c.shap_value > 0).sort((a, b) => a.shap_value - b.shap_value);
     const neg = parts.filter((c) => c.shap_value < 0).sort((a, b) => a.shap_value - b.shap_value);
-    const up = pos.reduce((t, c) => t + c.shap_value, 0);
-    const down = -neg.reduce((t, c) => t + c.shap_value, 0);
-    const out = e.output_value;
+    const up = pos.reduce((t, c) => t + pts(c), 0);
+    const down = -neg.reduce((t, c) => t + pts(c), 0);
+    const out = e.output_value * 100;
+    const base = e.base_value * 100;
     const pad = Math.max(up + down, 1) * 0.04;
     const lo = out - up - pad;
     const hi = out + down + pad;
@@ -678,25 +689,25 @@
     const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
     for (const t of ticks) {
       kids.push(svg("line", { class: "chart-axis", x1: x(t), x2: x(t), y1: axisY, y2: axisY + 4 }));
-      kids.push(svg("text", { class: "chart-tick", x: x(t), y: axisY + 16, "text-anchor": "middle", text: fmt.fixed(t, digits) }));
+      kids.push(svg("text", { class: "chart-tick", x: x(t), y: axisY + 16, "text-anchor": "middle", text: fmt.pct(t, digits) }));
     }
 
     const segments = [];
     let cursor = out - up;
     for (const c of pos) {
-      segments.push([c, cursor, cursor + c.shap_value, "raise"]);
-      cursor += c.shap_value;
+      segments.push([c, cursor, cursor + pts(c), "raise"]);
+      cursor += pts(c);
     }
     cursor = out;
     for (const c of neg) {
-      segments.push([c, cursor, cursor - c.shap_value, "lower"]);
-      cursor -= c.shap_value;
+      segments.push([c, cursor, cursor - pts(c), "lower"]);
+      cursor -= pts(c);
     }
     for (const [c, v0, v1, kind] of segments) {
       const x0 = x(v0);
       const w = Math.max(1, x(v1) - x0 - 2); // 2 px of surface between neighbouring segments
       const left = kind === "raise" ? x0 : x0 + 2;
-      const f = FEATURES[c.sensor_name];
+      const f = feature(c.sensor_name);
       const reading = fmt.feature(c.sensor_name, c.feature_value);
       const group = svg(
         "g",
@@ -704,7 +715,7 @@
           class: "seg-group",
           tabindex: "0",
           role: "img",
-          "aria-label": `${f.label} ${reading}: SHAP ${fmt.signed(c.shap_value, 2)}, ${fmt.signedPct(c.contribution_percent, 0)}`,
+          "aria-label": `${f.label} ${reading}: SHAP ${fmt.points(c.shap_value, 1)}, ${fmt.signedPct(c.contribution_percent, 0)}`,
         },
         svg("rect", { class: "seg-hit", x: left - 1, y: BAR_Y - 6, width: w + 2, height: BAR_H + 12 }),
         svg("rect", { class: `seg seg-${kind}`, x: left, y: BAR_Y, width: w, height: BAR_H, rx: 1 }),
@@ -720,11 +731,11 @@
 
     const xo = x(out);
     kids.push(svg("path", { class: "marker", d: `M${(xo - 5).toFixed(1)} ${BAR_Y - 11}h10l-5 7z` }));
-    kids.push(svg("text", { class: "marker-label", y: BAR_Y - 14, ...anchorAt(xo, width), text: `f(x) ${fmt.fixed(out, 2)}` }));
-    const xb = x(e.base_value);
+    kids.push(svg("text", { class: "marker-label", y: BAR_Y - 14, ...anchorAt(xo, width), text: `f(x) ${fmt.pct(out, 1)}` }));
+    const xb = x(base);
     kids.push(svg("line", { class: "base-mark", x1: xb, x2: xb, y1: BAR_Y - 6, y2: BAR_Y + BAR_H + 6 }));
     if (Math.abs(xb - xo) > 80) {
-      kids.push(svg("text", { class: "base-label", y: BAR_Y - 14, ...anchorAt(xb, width), text: `base ${fmt.fixed(e.base_value, 2)}` }));
+      kids.push(svg("text", { class: "base-label", y: BAR_Y - 14, ...anchorAt(xb, width), text: `base ${fmt.pct(base, 1)}` }));
     }
     host.replaceChildren(svg("svg", { width, height: H, viewBox: `0 0 ${width} ${H}`, role: "group", "aria-label": "SHAP force plot" }, ...kids));
   }
@@ -735,7 +746,7 @@
     const maxAbs = Math.max(1e-9, ...rows.map((c) => Math.abs(c.contribution_percent)));
     $("bars").replaceChildren(
       ...rows.map((c) => {
-        const f = FEATURES[c.sensor_name];
+        const f = feature(c.sensor_name);
         const width = (Math.abs(c.contribution_percent) / maxAbs) * 34; // % of the track; the zero line sits at 50 %
         const up = c.shap_value >= 0;
         const text = fmt.signedPct(c.contribution_percent, 0);
@@ -761,11 +772,11 @@
   function renderXaiTable(e) {
     $("xai-table").replaceChildren(
       table(
-        [{ label: "Feature" }, { label: "Reading", num: true }, { label: "SHAP (log-odds)", num: true }, { label: "Contribution", num: true }],
+        [{ label: "Input" }, { label: "Model input", num: true }, { label: "SHAP value", num: true }, { label: "Contribution", num: true }],
         e.contributions.map((c) => [
-          FEATURES[c.sensor_name].label,
+          feature(c.sensor_name).label,
           fmt.feature(c.sensor_name, c.feature_value),
-          fmt.signed(c.shap_value, 3),
+          fmt.points(c.shap_value, 1),
           fmt.signedPct(c.contribution_percent, 1),
         ]),
       ),
@@ -785,31 +796,32 @@
     const key = `${s.since}|${s.count}`;
     if (!has || key === xai.summaryKey) return;
     xai.summaryKey = key;
-    const rows = Object.keys(FEATURES)
-      .map((k) => ({ k, mean: (s.sums[k] || 0) / s.count }))
+    const rows = state.config.model.inputs
+      .map(({ feature: k }) => ({ k, mean: (s.sums[k] || 0) / s.count }))
       .sort((a, b) => b.mean - a.mean);
     const total = rows.reduce((t, r) => t + r.mean, 0) || 1;
     const max = rows[0].mean || 1;
     $("summary").replaceChildren(
       ...rows.map((r) => {
-        const f = FEATURES[r.k];
-        const width = (r.mean / max) * 72;
+        const f = feature(r.k);
+        const width = (r.mean / max) * 58; // leaves room for the "34.0 pts · 66 %" label after the longest bar
         const share = (r.mean / total) * 100;
+        const points = `${fmt.fixed(r.mean * 100, 1)} pts`;
         const row = el(
           "div",
-          { class: "bar-row", role: "listitem", tabindex: "0", "aria-label": `${f.label}: mean |SHAP| ${fmt.fixed(r.mean, 2)}, ${fmt.pct(share, 0)} of the total` },
+          { class: "bar-row", role: "listitem", tabindex: "0", "aria-label": `${f.label}: mean |SHAP| ${points}, ${fmt.pct(share, 0)} of the total` },
           el("div", { class: "bar-name", text: f.label }),
           el(
             "div",
             { class: "bar-track" },
             width > 0 ? el("span", { class: "bar magnitude", style: `width:${width}%` }) : null,
-            el("span", { class: "bar-value", style: `left:calc(${width}% + 6px)`, text: `${fmt.fixed(r.mean, 2)} · ${fmt.pct(share, 0)}` }),
+            el("span", { class: "bar-value", style: `left:calc(${width}% + 6px)`, text: `${points} · ${fmt.pct(share, 0)}` }),
           ),
         );
         hookTip(row, () => [
           f.label,
           [
-            { key: "var(--magnitude)", label: "Mean |SHAP| (log-odds)", value: fmt.fixed(r.mean, 3) },
+            { key: "var(--magnitude)", label: "Mean |SHAP|", value: points },
             { key: null, label: "Share of the total", value: fmt.pct(share, 1) },
             { key: null, label: "Alerts averaged", value: fmt.count(s.count) },
           ],
@@ -819,8 +831,8 @@
     );
     $("summary-table").replaceChildren(
       table(
-        [{ label: "Feature" }, { label: "Mean |SHAP|", num: true }, { label: "Share", num: true }],
-        rows.map((r) => [FEATURES[r.k].label, fmt.fixed(r.mean, 3), fmt.pct((r.mean / total) * 100, 1)]),
+        [{ label: "Input" }, { label: "Mean |SHAP| (pts)", num: true }, { label: "Share", num: true }],
+        rows.map((r) => [feature(r.k).label, fmt.fixed(r.mean * 100, 2), fmt.pct((r.mean / total) * 100, 1)]),
       ),
     );
   }

@@ -21,6 +21,7 @@ class Pipeline:
         self.settings = settings
         self.store = store
         self.model = model
+        self.watch_threshold, self.warn_threshold = settings.thresholds(model.threshold)
         self.features = FeatureExtractor(settings.calibration)
         self.started_at = utc_now()
         self.rejected = 0
@@ -30,9 +31,9 @@ class Pipeline:
         self._subscribers_lock = threading.Lock()
 
     def risk_status(self, probability: float) -> str:
-        if probability >= self.settings.warn_threshold:
+        if probability >= self.warn_threshold:
             return "WARNING"
-        if probability >= self.settings.watch_threshold:
+        if probability >= self.watch_threshold:
             return "WATCH"
         return "NORMAL"
 
@@ -46,17 +47,18 @@ class Pipeline:
                 self.rejected += 1
                 log.warning("dropped reading %s #%s: %s", reading.node_id, reading.seq, exc)
                 return None
-            features = self.features(reading)
-            probability = self.model.predict_proba(features)
+            measures = self.features(reading)
+            inputs = self.model.inputs(measures)
+            probability = self.model.predict_proba(inputs)
             status = self.risk_status(probability)
             # Conditional XAI (manuscript 3.3.2.1): SHAP only runs once the warning threshold is crossed.
-            explanation = self.model.explain(features) if status == "WARNING" else None
+            explanation = self.model.explain(inputs) if status == "WARNING" else None
             processing_ms = (time.perf_counter() - started) * 1000.0
             edge_alarm = bool(reading.flags & FLAG_BUZZER_ON)
             alert_source = "+".join(n for n, on in (("model", explanation is not None), ("edge", edge_alarm)) if on)
             reading_id, inference_id = self.store.record(
                 reading,
-                features,
+                measures,
                 probability=probability,
                 status=status,
                 model_name=self.model.name,
@@ -74,8 +76,9 @@ class Pipeline:
                 "flags": reading.flags,
                 "risk_probability": probability,
                 "risk_status": status,
-                **features,
+                **measures,
                 # Extra detail for the live view.
+                "inputs": inputs,  # what the model saw, by its own input names; None = missing
                 "source": reading.source,
                 "rssi": reading.rssi,
                 "snr": reading.snr,
@@ -110,11 +113,11 @@ class Pipeline:
         s = self.settings
         return {
             "source": s.source,
-            "warn_threshold": s.warn_threshold,
-            "watch_threshold": s.watch_threshold,
+            "warn_threshold": self.warn_threshold,
+            "watch_threshold": self.watch_threshold,
             "sample_interval_s": s.sample_interval_s,
             "started_at": self.started_at,
-            "model": {"name": self.model.name, "placeholder": self.model.placeholder, "description": self.model.description},
+            "model": self.model.public(),
             "edge": {
                 "soil_moisture_pct": s.calibration.soil_percent(s.edge.soil_wet_raw),
                 "tilt_change_deg": s.edge.tilt_warn_deg,

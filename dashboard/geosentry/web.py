@@ -22,7 +22,7 @@ CSV_COLUMNS = (
     "reading_id", "timestamp", "node_id", "seq", "source",
     "moisture_analog", "raindrop_analog", "rain_digital", "vibration_state",
     "tilt_roll", "tilt_pitch", "accel_z", "flags", "rssi", "snr",
-    "soil_moisture_pct", "rain_intensity_pct", "tilt_change_deg",
+    "soil_moisture_pct", "rain_intensity_pct", "tilt_change_deg", "slope_angle_deg", "rainfall_mm",
     "inference_id", "risk_probability", "risk_status", "model_name", "processing_ms",
     "alert_source", "top_driver", "top_driver_percent",
 )
@@ -40,8 +40,8 @@ def make_source(settings: Settings):
 def create_app(settings: Settings | None = None, *, start_source: bool = True) -> Flask:
     settings = settings or Settings.from_env()
     app = Flask(__name__, template_folder=str(DASHBOARD_DIR / "templates"), static_folder=str(DASHBOARD_DIR / "static"))
+    model = load_model(settings.model_dir)
     store = Store(settings.database)
-    model = load_model()
     pipeline = Pipeline(settings, store, model)
     source = make_source(settings)
     app.extensions["geosentry"] = pipeline
@@ -75,7 +75,7 @@ def create_app(settings: Settings | None = None, *, start_source: bool = True) -
             status="online",
             source=settings.source,
             model=model.name,
-            placeholder_model=model.placeholder,
+            warn_threshold=pipeline.warn_threshold,
             readings=store.count(),
             rejected=pipeline.rejected,
             started_at=pipeline.started_at,
@@ -91,8 +91,8 @@ def create_app(settings: Settings | None = None, *, start_source: bool = True) -
             config=pipeline.public_config(),
             latest=pipeline.latest,
             series=store.series(since.replace("+00:00", "Z")),
-            last_explanation=store.latest_explanation(),
-            shap_summary=store.shap_summary(pipeline.started_at),
+            last_explanation=store.latest_explanation(model.name),
+            shap_summary=store.shap_summary(pipeline.started_at, model.name),
         )
 
     @app.get("/api/stream")

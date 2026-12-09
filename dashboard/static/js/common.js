@@ -29,12 +29,21 @@ const GS = (() => {
   const icon = (id, cls = "icon") =>
     svg("svg", { class: cls, "aria-hidden": "true", focusable: "false" }, svg("use", { href: `#${id}` }));
 
+  // Labels and units: first the values the dashboard computes from each reading, then the model's inputs under the
+  // names of its training data. scale turns a stored value into the shown one (soil moisture 0.62 shows as 62 %).
   const FEATURES = {
     soil_moisture_pct: { label: "Soil moisture", unit: "%", digits: 0 },
     rain_intensity_pct: { label: "Rainfall intensity", unit: "%", digits: 0 },
     tilt_change_deg: { label: "Tilt change", unit: "°", digits: 1 },
     vibration_count: { label: "Vibration", unit: "pulses", digits: 0 },
+    slope_angle_deg: { label: "Slope angle", unit: "°", digits: 1 },
+    rainfall_mm: { label: "Rainfall", unit: "mm", digits: 0 },
+    Soil_Moisture: { label: "Soil moisture", unit: "%", digits: 0, scale: 100 },
+    Slope_Angle: { label: "Slope angle", unit: "°", digits: 1 },
+    Rainfall: { label: "Rainfall", unit: "mm", digits: 0 },
   };
+  // Older ledger rows can name the inputs of an earlier model: those keep their stored name.
+  const feature = (key) => FEATURES[key] || { label: key, unit: "", digits: 2 };
 
   const STATUS = {
     NORMAL: { label: "Normal", icon: "i-check" },
@@ -51,6 +60,7 @@ const GS = (() => {
   }
 
   function withUnit(n, unit) {
+    if (!unit) return n;
     if (unit === "°") return `${n}°`;
     if (unit === "pulses" && n === "1") return `1${NBSP}pulse`;
     return `${n}${NBSP}${unit}`;
@@ -69,9 +79,10 @@ const GS = (() => {
     signedPct: (v, digits = 0) => (missing(v) ? "—" : `${fmt.signed(v, digits)}${NBSP}%`),
     unit: (v, unit, digits) => (missing(v) ? "—" : withUnit(fixed(v, digits), unit)),
     feature(key, v) {
-      const f = FEATURES[key];
-      return missing(v) ? "no data" : withUnit(fixed(v, f.digits), f.unit);
+      const f = feature(key);
+      return missing(v) ? "no data" : withUnit(fixed(v * (f.scale || 1), f.digits), f.unit);
     },
+    points: (v, digits = 1) => (missing(v) ? "—" : `${fmt.signed(v * 100, digits)}${NBSP}pts`), // a SHAP value
     time: (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     clock: (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     dateTime: (iso) =>
@@ -185,5 +196,5 @@ const GS = (() => {
 
   document.addEventListener("DOMContentLoaded", initTheme);
 
-  return { el, svg, icon, fmt, FEATURES, STATUS, statusChip, tip, hookTip, textWidth, table };
+  return { el, svg, icon, fmt, FEATURES, feature, STATUS, statusChip, tip, hookTip, textWidth, table };
 })();

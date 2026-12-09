@@ -2,7 +2,7 @@
 "use strict";
 
 (() => {
-  const { el, fmt, FEATURES, statusChip } = GS;
+  const { el, fmt, feature, statusChip } = GS;
   const $ = (id) => document.getElementById(id);
   const ALERTS = { model: "Model", edge: "Node buzzer", "model+edge": "Model and node" };
   const SOURCES = { simulated: "Simulated", lorawan: "LoRaWAN" };
@@ -13,7 +13,7 @@
   const td = (text, cls = null) => el("td", { class: cls, text });
 
   function row(r) {
-    const driver = r.top_driver ? `${FEATURES[r.top_driver].label} ${fmt.signedPct(r.top_driver_percent, 0)}` : "—";
+    const driver = r.top_driver ? `${feature(r.top_driver).label} ${fmt.signedPct(r.top_driver_percent, 0)}` : "—";
     return el(
       "tr",
       {},
@@ -23,7 +23,9 @@
       td(fmt.percent(r.risk_probability), "num"),
       td(fmt.fixed(r.soil_moisture_pct, 0), "num"),
       td(fmt.fixed(r.rain_intensity_pct, 0), "num"),
+      td(fmt.fixed(r.rainfall_mm, 0), "num"),
       td(fmt.fixed(r.tilt_change_deg, 1), "num"),
+      td(fmt.fixed(r.slope_angle_deg, 1), "num"),
       td(String(r.vibration_state), "num"),
       td(r.alert_source ? ALERTS[r.alert_source] || r.alert_source : "—"),
       td(driver),
@@ -48,7 +50,7 @@
       $("ledger-body").replaceChildren(
         ...(data.rows.length
           ? data.rows.map(row)
-          : [el("tr", {}, el("td", { class: "empty", colspan: "14", text: "No readings match this filter yet." }))]),
+          : [el("tr", {}, el("td", { class: "empty", colspan: "16", text: "No readings match this filter yet." }))]),
       );
       const first = view.total ? view.offset + 1 : 0;
       const last = Math.min(view.offset + view.limit, view.total);

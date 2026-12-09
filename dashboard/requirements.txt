@@ -1,2 +1,7 @@
 Flask>=3.0
 paho-mqtt>=2.0
+numpy>=1.26
+# The CPU-only XGBoost build (about 5 MB). The plain "xgboost" package bundles GPU libraries on Windows and Linux
+# (about 50 MB, plus NVIDIA's NCCL on Linux). macOS has no xgboost-cpu, and its xgboost is CPU-only anyway.
+xgboost-cpu>=3.4; sys_platform != "darwin"
+xgboost>=3.4; sys_platform == "darwin"

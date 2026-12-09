@@ -1,40 +1,57 @@
-"""Landslide risk model and its SHAP explanation.
+"""Landslide risk model and its SHAP explanation (manuscript 3.3.3.3 and 3.3.2.1).
 
-The pipeline and the dashboard depend on this contract only:
+The model is the team's XGBoost classifier from the Model_Training branch (Model/xgboost). tools/export_model.py
+copies it into model/: the same trees in XGBoost's JSON format, its alarm threshold, and the training rows that
+serve as the SHAP background. The dashboard never loads the branch's joblib file (a pickle).
 
-    model.predict_proba(features) -> P(landslide), 0..1
-    model.explain(features)       -> Explanation (SHAP values in log-odds; base_value + sum == output_value)
+The pipeline and the pages depend on this contract only:
 
-The thesis model is XGBoost explained with shap.TreeExplainer (manuscript 3.3.3.3, milestones M4/M5). Until it
-is trained, PlaceholderModel stands in for it: a logistic model with hand-set weights. It has not been fitted
-to any data, so its probabilities say nothing about real slopes. It exists so the dashboard and the
-conditional-XAI flow can be built and demonstrated now. Its SHAP values are exact: for a linear model with
-independent features, the interventional SHAP value of feature i is w_i * (x_i - E[x_i]).
+    model.inputs(measures)  -> the model's inputs, from the values the dashboard computed for a reading
+    model.predict_proba(x)  -> P(landslide), 0..1
+    model.explain(x)        -> Explanation, with base_value + sum(shap_values) == P(landslide)
+
+SHAP is computed the way Explainable_AI/SHAP_xai.py (Model_Training branch) computes it: exact Shapley values of
+the probability, with every training row as the background (interventional SHAP, the shap library's Exact
+explainer with an Independent masker). With three inputs that takes 2^3 = 8 coalitions, so it is done here with
+numpy, without the shap library. A missing input stays missing (NaN) wherever the model sees it, as in
+SHAP_xai.py, so the explanation also shows what the gap itself did to the score.
 """
 
 from __future__ import annotations
 
+import itertools
+import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
-from .telemetry import FEATURES
+import numpy as np
+import xgboost as xgb
 
-Features = Mapping[str, float | None]
+from .config import DASHBOARD_DIR
 
+DEFAULT_MODEL_DIR = DASHBOARD_DIR / "model"
 
-def sigmoid(z: float) -> float:
-    if z >= 0:
-        return 1.0 / (1.0 + math.exp(-z))
-    ez = math.exp(z)
-    return ez / (1.0 + ez)
+Values = Mapping[str, float | None]
+
+# How each model input is computed from the dashboard's measures (telemetry.FeatureExtractor): (measure, factor).
+# The team still has to agree on this mapping (README, "Model inputs"):
+#   Soil_Moisture  the soil probe's calibrated reading as a fraction, 0..1, the scale of the training data
+#   Slope_Angle    the node's inclination from the BNO055, in degrees: the node's box rides on the soil surface
+#   Rainfall       rainfall in mm since the run started. The node has no rain gauge yet, so live readings have none
+INPUTS = {
+    "Soil_Moisture": ("soil_moisture_pct", 0.01),
+    "Slope_Angle": ("slope_angle_deg", 1.0),
+    "Rainfall": ("rainfall_mm", 1.0),
+}
 
 
 @dataclass(frozen=True)
 class Explanation:
-    base_value: float  # E[f(x)] over the background data, log-odds
-    shap_values: dict[str, float]  # per feature, log-odds
-    feature_values: dict[str, float | None]
+    base_value: float  # E[P(landslide)] over the background rows
+    shap_values: dict[str, float]  # per input, in probability (0.05 = 5 percentage points)
+    feature_values: dict[str, float | None]  # the inputs as the model saw them; None = missing
 
     @property
     def output_value(self) -> float:
@@ -58,43 +75,100 @@ class Explanation:
         ]
 
 
-class PlaceholderModel:
-    name = "placeholder-logistic-v0"
-    placeholder = True
-    description = "Hand-set logistic stand-in until the XGBoost model is trained (M4). It is not fitted to any data."
+class XGBoostModel:
+    placeholder = False
 
-    WEIGHTS = {  # log-odds per unit of each feature
-        "soil_moisture_pct": 0.045,
-        "rain_intensity_pct": 0.012,
-        "tilt_change_deg": 0.55,
-        "vibration_count": 0.12,
-    }
-    BACKGROUND = {  # E[x]: a dry, still bed
-        "soil_moisture_pct": 30.0,
-        "rain_intensity_pct": 0.0,
-        "tilt_change_deg": 0.2,
-        "vibration_count": 0.0,
-    }
-    BASE_VALUE = -4.4  # f(E[x]): about 1.2 % risk
+    def __init__(self, directory: Path = DEFAULT_MODEL_DIR) -> None:
+        self.metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+        self.name: str = self.metadata["name"]
+        self.features: tuple[str, ...] = tuple(self.metadata["features"])
+        self.threshold = float(self.metadata["threshold"])
+        unknown = [f for f in self.features if f not in INPUTS]
+        if unknown:
+            raise ValueError(f"the model needs {unknown}, which the dashboard does not compute: add them to INPUTS")
+        if not 0.0 < self.threshold < 1.0:
+            raise ValueError(f"alarm threshold {self.threshold} is not between 0 and 1")
 
-    def _terms(self, features: Features) -> dict[str, float]:
-        """w_i * (x_i - E[x_i]) per feature; for a linear model these are also the exact SHAP values.
+        self.booster = xgb.Booster()
+        self.booster.load_model(directory / "xgboost.json")
+        objective = json.loads(self.booster.save_config())["learner"]["objective"]["name"]
+        if objective != "binary:logistic":
+            raise ValueError(f"expected a binary:logistic model, found {objective}")
+        if list(self.booster.feature_names or self.features) != list(self.features):
+            raise ValueError(f"the trees expect {self.booster.feature_names}, the metadata says {self.features}")
 
-        A missing input (an IMU fault) carries no information, so it takes its background value and adds 0.
-        """
-        terms = {}
-        for k in FEATURES:
-            x = features.get(k)
-            terms[k] = 0.0 if x is None else self.WEIGHTS[k] * (x - self.BACKGROUND[k])
-        return terms
+        background_file = directory / self.metadata["background"]["file"]
+        with open(background_file, encoding="utf-8") as f:
+            header = f.readline().strip().split(",")
+        if header != list(self.features):
+            raise ValueError(f"{background_file.name} has columns {header}, expected {list(self.features)}")
+        self.background = np.loadtxt(background_file, delimiter=",", skiprows=1, ndmin=2)
 
-    def predict_proba(self, features: Features) -> float:
-        return sigmoid(self.BASE_VALUE + sum(self._terms(features).values()))
+        m = len(self.features)
+        # Every coalition except the empty and the full one; those two are the base value and the prediction.
+        self._coalitions = [s for k in range(1, m) for s in itertools.combinations(range(m), k)]
+        self._weights = [math.factorial(k) * math.factorial(m - k - 1) / math.factorial(m) for k in range(m)]
+        self.base_value = float(self._probability(self.background).mean(dtype=np.float64))
 
-    def explain(self, features: Features) -> Explanation:
-        return Explanation(self.BASE_VALUE, self._terms(features), {k: features.get(k) for k in FEATURES})
+        source = self.metadata.get("source", {})
+        dataset = Path(source.get("dataset_file", "its training dataset")).name
+        self.description = (
+            f"XGBoost from the {source.get('branch', '?')} branch (commit {source.get('commit', '?')}), trained on "
+            f"{dataset}. It has not been tested on flume data yet."
+        )
+
+    def _probability(self, rows: np.ndarray) -> np.ndarray:
+        return self.booster.inplace_predict(rows)
+
+    def _row(self, inputs: Values) -> np.ndarray:
+        return np.array([math.nan if inputs.get(f) is None else float(inputs[f]) for f in self.features])
+
+    def inputs(self, measures: Values) -> dict[str, float | None]:
+        """The model's inputs for one reading, in the model's order. None where the measure is missing."""
+        out = {}
+        for f in self.features:
+            key, factor = INPUTS[f]
+            value = measures.get(key)
+            out[f] = None if value is None else value * factor
+        return out
+
+    def predict_proba(self, inputs: Values) -> float:
+        return float(self._probability(self._row(inputs)[None, :])[0])
+
+    def explain(self, inputs: Values) -> Explanation:
+        x = self._row(inputs)
+        m = len(self.features)
+        everything = tuple(range(m))
+        value = {(): self.base_value, everything: float(self._probability(x[None, :])[0])}
+        if self._coalitions:
+            # v(S): the mean prediction with the inputs in S taken from this reading and the rest from each
+            # background row. All coalitions go to the model in one call.
+            blocks = []
+            for s in self._coalitions:
+                rows = self.background.copy()
+                rows[:, s] = x[list(s)]
+                blocks.append(rows)
+            means = self._probability(np.vstack(blocks)).reshape(len(blocks), -1).mean(axis=1, dtype=np.float64)
+            value.update(zip(self._coalitions, means.tolist()))
+        shap_values = {}
+        for i, name in enumerate(self.features):
+            shap_values[name] = sum(
+                self._weights[len(s)] * (value[tuple(sorted(s + (i,)))] - v) for s, v in value.items() if i not in s
+            )
+        return Explanation(self.base_value, shap_values, {f: inputs.get(f) for f in self.features})
+
+    def public(self) -> dict:
+        """What the pages need to know about the model."""
+        return {
+            "name": self.name,
+            "placeholder": self.placeholder,
+            "description": self.description,
+            "threshold": self.threshold,
+            "base_value": self.base_value,
+            "inputs": [{"feature": f, "measure": INPUTS[f][0]} for f in self.features],
+        }
 
 
-def load_model() -> PlaceholderModel:
-    """The model the dashboard serves. Load the trained XGBoost model here once M4/M5 are done."""
-    return PlaceholderModel()
+def load_model(directory: Path | None = None) -> XGBoostModel:
+    """The model the dashboard serves: the export in model/ unless GEOSENTRY_MODEL_DIR points elsewhere."""
+    return XGBoostModel(directory or DEFAULT_MODEL_DIR)

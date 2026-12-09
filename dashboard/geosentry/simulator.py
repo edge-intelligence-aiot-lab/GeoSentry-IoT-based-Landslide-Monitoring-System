@@ -4,7 +4,8 @@ dashboard shows a "Simulated data" badge while it runs.
 One run follows the physical test in manuscript 3.4.4: dry bed -> pump rainfall -> the soil saturates -> the
 slope creeps -> failure -> the bed is reset. Values are generated in engineering units, then converted back to
 the raw ADC counts and Euler angles the T-Beam sends, so the real validation and feature code is exercised.
-The physics is illustrative only and is not calibrated against the flume.
+The simulator also reports the rainfall since the run started, in mm, which the real node cannot measure yet
+(it has no rain gauge). The physics is illustrative only and is not calibrated against the flume.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ PHASES = (("dry", 30.0), ("rainfall", 120.0), ("creep", 60.0), ("failure", 20.0)
 RUN_SECONDS = sum(seconds for _, seconds in PHASES)
 BED_ROLL, BED_PITCH, BED_YAW = 1.2, 24.0, 181.0  # node orientation on the inclined bed, degrees
 G = 9.81
+FULL_RAIN_SECONDS = 180.0  # seconds of pumping at full intensity that bring the run's total rainfall
 
 
 def _poisson(rng: random.Random, lam: float) -> int:
@@ -61,6 +63,8 @@ class FlumeSimulator:
         self.tilt = 0.0
         self.soil_peak = rng.uniform(86.0, 95.0)
         self.rain_peak = rng.uniform(60.0, 85.0)
+        self.rain_total = rng.uniform(220.0, 280.0)  # mm after FULL_RAIN_SECONDS of pumping
+        self.rain_mm = 0.0
         self.creep = rng.uniform(0.0010, 0.0015)  # deg/s^2: creep accelerates before failure
         self.failure_tilt = rng.uniform(11.0, 15.0)
         self.tilt_at_failure: float | None = None
@@ -100,6 +104,7 @@ class FlumeSimulator:
             rain_target, soil_target, tau = 0.0, self.soil_dry, 6.0
             self.tilt *= math.exp(-dt / 3.0)
         self.rain += (rain_target - self.rain) * (1.0 - math.exp(-dt / 3.0))
+        self.rain_mm += dt * self.rain_total / FULL_RAIN_SECONDS * (self.rain / self.rain_peak)
         self.soil += (soil_target - self.soil) * (1.0 - math.exp(-dt / tau))
         return self._reading(vib)
 
@@ -132,6 +137,7 @@ class FlumeSimulator:
             accel_y=round(G * math.sin(r) * math.cos(p) + rng.gauss(0.0, 0.03), 2),
             accel_z=round(G * math.cos(r) * math.cos(p) + rng.gauss(0.0, 0.03), 2),
             flags=FLAG_BUZZER_ON if alarm else 0,
+            rainfall_mm=round(self.rain_mm, 1),
             source="simulated",
         )
 

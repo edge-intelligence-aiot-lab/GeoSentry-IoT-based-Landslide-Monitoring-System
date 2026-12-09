@@ -33,6 +33,7 @@
         </div>
         <div class="scale" id="risk-scale"></div>
       </div>
+      <p class="banner-inputs" id="model-inputs"></p>
       <ul class="banner-notes" id="banner-notes"></ul>
     </article>
 
@@ -59,13 +60,11 @@
       <p class="pane-sub" id="xai-state">SHAP runs only when the landslide probability reaches the warning threshold.</p>
     </header>
 
-    {% if model.placeholder %}
     <div class="callout">
       <svg class="icon" aria-hidden="true"><use href="#i-model"/></svg>
-      <p><strong>Placeholder model.</strong> {{ model.description }} Its SHAP values are exact for this stand-in, so these
-        panels will work the same way once the XGBoost model replaces it.</p>
+      <p><strong>Model.</strong> {{ model.description }} SHAP values are in percentage points (pts) of the landslide
+        probability.</p>
     </div>
-    {% endif %}
 
     <article class="panel">
       <header class="panel-head">

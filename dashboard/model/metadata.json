@@ -1,0 +1,28 @@
+{
+  "name": "xgboost-30ce1d5",
+  "model": "XGBoost",
+  "features": [
+    "Soil_Moisture",
+    "Slope_Angle",
+    "Rainfall"
+  ],
+  "threshold": 0.12,
+  "source": {
+    "branch": "Model_Training",
+    "commit": "30ce1d5",
+    "model_file": "Model/xgboost/xgboost.joblib",
+    "model_sha256": "439bad9b2e4622d450af4f69f288ad81f326be907eb03d90c81476b88b026e62",
+    "dataset_file": "Model/Modified_landslide_dataset_1.csv",
+    "dataset_sha256": "50d915e8c9729f869695575d492868c3f4e9c156973754ff5af6d1957fcecb19"
+  },
+  "background": {
+    "file": "background.csv",
+    "rows": 1600,
+    "how": "training part of train_test_split(test_size=0.2, stratify=Landslide, random_state=42)"
+  },
+  "exported": {
+    "at": "2026-12-09T08:19:37Z",
+    "xgboost": "3.4.1",
+    "check": "same probabilities as the joblib on 8096 rows, some with missing inputs (max difference 0.0e+00)"
+  }
+}

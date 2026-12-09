@@ -50,8 +50,10 @@ class Settings:
     db_path: Path | None = None  # default: data/geosentry-<source>.db beside app.py
     host: str = "127.0.0.1"  # 0.0.0.0 serves other devices on the LAN (use it on the Pi)
     port: int = 5000
-    warn_threshold: float = 0.50  # P(landslide) at or above: WARNING, SHAP runs, an alert is logged
-    watch_threshold: float = 0.30  # P(landslide) at or above: WATCH
+    # P(landslide) at or above: WARNING, SHAP runs, an alert is logged. None: the model's own alarm threshold.
+    warn_threshold: float | None = None
+    watch_threshold: float | None = None  # P(landslide) at or above: WATCH. None: half the warning level
+    model_dir: Path | None = None  # default: model/ beside app.py, written by tools/export_model.py
     sim_interval_s: float = 2.0  # wall-clock seconds between simulated readings
     sim_speed: float = 1.0  # flume-run seconds simulated per wall-clock second
     # LoRaWAN source: ChirpStack's MQTT broker (Mosquitto on the Pi) and the node's uplink period.
@@ -67,8 +69,10 @@ class Settings:
     def __post_init__(self) -> None:
         if self.source not in SOURCES:
             raise ValueError(f"unknown source {self.source!r}; choose one of {SOURCES}")
-        if not 0.0 < self.watch_threshold < self.warn_threshold < 1.0:
-            raise ValueError("thresholds must satisfy 0 < watch < warn < 1")
+        for name in ("warn_threshold", "watch_threshold"):
+            value = getattr(self, name)
+            if value is not None and not 0.0 < value < 1.0:
+                raise ValueError(f"{name} must be between 0 and 1")
         if self.sim_interval_s <= 0 or self.sim_speed <= 0 or self.uplink_interval_s <= 0:
             raise ValueError("sim_interval_s, sim_speed and uplink_interval_s must be positive")
         if not 0 < self.mqtt_port < 65536:
@@ -83,6 +87,14 @@ class Settings:
         """How often a reading is expected; the pages use it to notice a silent node and gaps in the charts."""
         return self.uplink_interval_s if self.source == "lorawan" else self.sim_interval_s
 
+    def thresholds(self, model_threshold: float) -> tuple[float, float]:
+        """(watch, warning). Warning defaults to the model's alarm threshold, watch to half of the warning level."""
+        warn = self.warn_threshold if self.warn_threshold is not None else model_threshold
+        watch = self.watch_threshold if self.watch_threshold is not None else warn / 2
+        if not 0.0 < watch < warn < 1.0:
+            raise ValueError(f"thresholds must satisfy 0 < watch ({watch}) < warning ({warn}) < 1")
+        return watch, warn
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         names = {
@@ -92,6 +104,7 @@ class Settings:
             "PORT": ("port", int),
             "WARN_THRESHOLD": ("warn_threshold", float),
             "WATCH_THRESHOLD": ("watch_threshold", float),
+            "MODEL_DIR": ("model_dir", Path),
             "SIM_INTERVAL": ("sim_interval_s", float),
             "SIM_SPEED": ("sim_speed", float),
             "MQTT_HOST": ("mqtt_host", str),

@@ -7,7 +7,7 @@ import pytest
 
 from geosentry.config import Settings
 from geosentry.lorawan import MqttSource, SkippedUplink, reading_from_uplink
-from geosentry.model import PlaceholderModel
+from geosentry.model import load_model
 from geosentry.pipeline import Pipeline
 from geosentry.store import Store
 from geosentry.telemetry import FLAG_BUZZER_ON, FLAG_IMU_FAULT, FLAG_SD_FAULT
@@ -131,7 +131,7 @@ def test_uplinks_without_a_usable_reading_are_skipped(changes, reason):
 def live(tmp_path):
     settings = Settings(source="lorawan", db_path=tmp_path / "live.db")
     store = Store(settings.database)
-    yield settings, Pipeline(settings, store, PlaceholderModel())
+    yield settings, Pipeline(settings, store, load_model())
     store.close()
 
 
@@ -146,7 +146,9 @@ def test_live_uplinks_reach_the_database_and_the_dashboards(live):
     event = subscription.get_nowait()
     assert (event["source"], event["node_id"], event["seq"], event["rssi"]) == ("lorawan", "N1", 18, -60.0)
     assert event["tilt_change_deg"] is None  # IMU fault: no tilt rather than a made-up zero
-    assert event["alert_source"] == "edge"  # the node's buzzer bit
+    # No probe is wired, so the soil input floats and reads as saturated (100 %): the model alarms too.
+    assert event["inputs"] == {"Soil_Moisture": 1.0, "Slope_Angle": None, "Rainfall": None}
+    assert event["alert_source"] == "model+edge"  # the model, and the node's buzzer bit
     rows, total = pipeline.store.history("all", 10, 0)
     assert total == 1 and rows[0]["source"] == "lorawan"
     assert (feed.uplinks, feed.skipped) == (1, 2)

@@ -232,6 +232,14 @@ main { max-width: 1480px; margin: 0 auto; padding: 26px 28px 36px; }
 .scale-needle-halo { stroke: var(--surface); stroke-width: 5; }
 .scale-needle { stroke: var(--ink); stroke-width: 2; }
 .scale-marker { fill: var(--ink); }
+/* The model's inputs for the reading: a short log line between the probability and the notes. */
+.banner-inputs {
+  display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 18px;
+  border-top: 1px solid var(--grid); color: var(--ink-2); font-size: 13.5px;
+}
+.banner-inputs .inputs-label { color: var(--muted); }
+.banner-inputs .inputs-item { white-space: nowrap; }
+.banner-inputs strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .banner-notes {
   display: grid; gap: 6px; margin: 0; padding: 12px 18px 14px; list-style: none;
   border-top: 1px solid var(--grid); color: var(--ink-2); font-size: 14px;
