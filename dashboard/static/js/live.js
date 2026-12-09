@@ -155,6 +155,8 @@
       `reading #${p.reading_id}`,
       fmt.time(p.timestamp),
       p.processing_ms === undefined ? null : `processed in ${fmt.fixed(p.processing_ms, 2)} ms`,
+      // Radio signal of a LoRaWAN uplink at the gateway; simulated readings have none.
+      p.rssi === null || p.rssi === undefined ? null : `signal ${fmt.unit(p.rssi, "dBm", 0)}, SNR ${fmt.unit(p.snr, "dB", 1)}`,
     ].filter(Boolean);
     $("banner-meta").replaceChildren(...meta.flatMap((text, i) => [i ? " · " : null, el("span", { text })]).filter(Boolean));
     // The banner changes with every reading, so it is not a live region. Screen readers hear status changes only.
@@ -292,7 +294,8 @@
 
       const num = has ? fmt.fixed(v, f.digits) : "—";
       const unit = !has ? null : f.unit === "pulses" && num === "1" ? "pulse" : f.unit;
-      valueEl.replaceChildren(num, unit ? el("span", { class: f.unit === "°" ? "meter-unit deg" : "meter-unit", text: unit }) : null);
+      // No null in the list: the DOM's replaceChildren would print it as the text "null" (seen on an IMU fault).
+      valueEl.replaceChildren(num, ...(unit ? [el("span", { class: f.unit === "°" ? "meter-unit deg" : "meter-unit", text: unit })] : []));
 
       // Ink fill on a ruler; the fill turns to a status colour near and over the node threshold (dashed).
       const width = scale.clientWidth;

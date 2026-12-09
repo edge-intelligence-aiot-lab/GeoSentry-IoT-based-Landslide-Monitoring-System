@@ -112,7 +112,7 @@ class Pipeline:
             "source": s.source,
             "warn_threshold": s.warn_threshold,
             "watch_threshold": s.watch_threshold,
-            "sample_interval_s": s.sim_interval_s,
+            "sample_interval_s": s.sample_interval_s,
             "started_at": self.started_at,
             "model": {"name": self.model.name, "placeholder": self.model.placeholder, "description": self.model.description},
             "edge": {

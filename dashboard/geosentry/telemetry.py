@@ -1,7 +1,8 @@
 """Telemetry record, input boundary validation and feature extraction (manuscript 3.3.2.1).
 
 Field names follow the Sensor_telemetry table of the ERD (Figure 3.6). The range checks mirror gsValid() in
-firmware/libraries/GeoSentryFrame, so the backend drops exactly what the node itself treats as corrupt.
+hardware/sensor-node/libraries/GeoSentryFrame (branch feature/lorawan-gateway), so the backend drops exactly what
+the node itself treats as corrupt.
 """
 
 from __future__ import annotations

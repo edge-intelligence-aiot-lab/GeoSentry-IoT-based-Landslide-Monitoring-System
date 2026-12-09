@@ -9,8 +9,9 @@ from pathlib import Path
 
 DASHBOARD_DIR = Path(__file__).resolve().parent.parent
 
-# Where readings come from. "mqtt" (ChirpStack uplinks on the Pi) arrives with milestone M2.
-SOURCES = ("sim",)
+# Where readings come from: "sim" = the synthetic flume run (geosentry/simulator.py), "lorawan" = the T-Beam's
+# uplinks as decoded by ChirpStack and published on MQTT (geosentry/lorawan.py; the Pi's service uses this).
+SOURCES = ("sim", "lorawan")
 
 
 def _percent(raw: float, dry: float, wet: float) -> float:
@@ -35,7 +36,8 @@ class Calibration:
 
 @dataclass(frozen=True)
 class EdgeThresholds:
-    """The node's own buzzer thresholds, copied from firmware/node/config.h. Keep the two in sync."""
+    """The node's own buzzer thresholds, copied from hardware/sensor-node/node/config.h (branch
+    feature/lorawan-gateway). Keep the two in sync."""
 
     soil_wet_raw: int = 1500  # SOIL_WET_RAW: buzzer when the raw soil reading drops below this
     tilt_warn_deg: float = 5.0  # TILT_WARN_DEG: change from the baseline on roll or pitch
@@ -52,20 +54,34 @@ class Settings:
     watch_threshold: float = 0.30  # P(landslide) at or above: WATCH
     sim_interval_s: float = 2.0  # wall-clock seconds between simulated readings
     sim_speed: float = 1.0  # flume-run seconds simulated per wall-clock second
+    # LoRaWAN source: ChirpStack's MQTT broker (Mosquitto on the Pi) and the node's uplink period.
+    mqtt_host: str = "127.0.0.1"
+    mqtt_port: int = 1883
+    mqtt_topic: str = "application/+/device/+/event/up"
+    mqtt_username: str | None = None
+    mqtt_password: str | None = field(default=None, repr=False)
+    uplink_interval_s: float = 15.0  # UPLINK_INTERVAL_MS in the node's config.h
     calibration: Calibration = field(default_factory=Calibration)
     edge: EdgeThresholds = field(default_factory=EdgeThresholds)
 
     def __post_init__(self) -> None:
         if self.source not in SOURCES:
-            raise ValueError(f"source {self.source!r} is not available yet; choose one of {SOURCES}")
+            raise ValueError(f"unknown source {self.source!r}; choose one of {SOURCES}")
         if not 0.0 < self.watch_threshold < self.warn_threshold < 1.0:
             raise ValueError("thresholds must satisfy 0 < watch < warn < 1")
-        if self.sim_interval_s <= 0 or self.sim_speed <= 0:
-            raise ValueError("sim_interval_s and sim_speed must be positive")
+        if self.sim_interval_s <= 0 or self.sim_speed <= 0 or self.uplink_interval_s <= 0:
+            raise ValueError("sim_interval_s, sim_speed and uplink_interval_s must be positive")
+        if not 0 < self.mqtt_port < 65536:
+            raise ValueError("mqtt_port must be 1..65535")
 
     @property
     def database(self) -> Path:
         return self.db_path or DASHBOARD_DIR / "data" / f"geosentry-{self.source}.db"
+
+    @property
+    def sample_interval_s(self) -> float:
+        """How often a reading is expected; the pages use it to notice a silent node and gaps in the charts."""
+        return self.uplink_interval_s if self.source == "lorawan" else self.sim_interval_s
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -78,6 +94,12 @@ class Settings:
             "WATCH_THRESHOLD": ("watch_threshold", float),
             "SIM_INTERVAL": ("sim_interval_s", float),
             "SIM_SPEED": ("sim_speed", float),
+            "MQTT_HOST": ("mqtt_host", str),
+            "MQTT_PORT": ("mqtt_port", int),
+            "MQTT_TOPIC": ("mqtt_topic", str),
+            "MQTT_USERNAME": ("mqtt_username", str),
+            "MQTT_PASSWORD": ("mqtt_password", str),
+            "UPLINK_INTERVAL": ("uplink_interval_s", float),
         }
         kwargs = {}
         for name, (attr, cast) in names.items():

@@ -28,18 +28,28 @@ CSV_COLUMNS = (
 )
 
 
+def make_source(settings: Settings):
+    """What feeds the pipeline: the synthetic flume run, or the node's live uplinks from ChirpStack."""
+    if settings.source == "lorawan":
+        from .lorawan import MqttSource  # needs paho-mqtt, which the simulator does not
+
+        return MqttSource(settings)
+    return FlumeSimulator(settings)
+
+
 def create_app(settings: Settings | None = None, *, start_source: bool = True) -> Flask:
     settings = settings or Settings.from_env()
     app = Flask(__name__, template_folder=str(DASHBOARD_DIR / "templates"), static_folder=str(DASHBOARD_DIR / "static"))
     store = Store(settings.database)
     model = load_model()
     pipeline = Pipeline(settings, store, model)
+    source = make_source(settings)
     app.extensions["geosentry"] = pipeline
+    app.extensions["geosentry_source"] = source
 
     if start_source:
-        simulator = FlumeSimulator(settings)
         stop = threading.Event()
-        threading.Thread(target=simulator.run, args=(pipeline.process, stop), name="flume-simulator", daemon=True).start()
+        threading.Thread(target=source.run, args=(pipeline.process, stop), name=f"{settings.source}-source", daemon=True).start()
 
     def history_filter() -> str:
         status = request.args.get("status", "all")
@@ -69,6 +79,7 @@ def create_app(settings: Settings | None = None, *, start_source: bool = True) -
             readings=store.count(),
             rejected=pipeline.rejected,
             started_at=pipeline.started_at,
+            mqtt=source.status() if settings.source == "lorawan" else None,
         )
 
     @app.get("/api/state")

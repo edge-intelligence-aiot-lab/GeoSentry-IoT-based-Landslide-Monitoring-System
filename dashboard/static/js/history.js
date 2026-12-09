@@ -5,6 +5,7 @@
   const { el, fmt, FEATURES, statusChip } = GS;
   const $ = (id) => document.getElementById(id);
   const ALERTS = { model: "Model", edge: "Node buzzer", "model+edge": "Model and node" };
+  const SOURCES = { simulated: "Simulated", lorawan: "LoRaWAN" };
   const REFRESH_MS = 5000;
   const view = { status: "all", limit: 50, offset: 0, total: 0, busy: false };
 
@@ -29,7 +30,7 @@
       td(String(r.moisture_analog), "num"),
       td(String(r.raindrop_analog), "num"),
       td(`${r.node_id} · ${r.seq}`, "mono"),
-      td(r.source),
+      td(SOURCES[r.source] || r.source),
     );
   }
 

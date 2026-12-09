@@ -1,6 +1,6 @@
 [Unit]
 Description=GeoSentry dashboard (Flask, port 5000)
-After=network-online.target
+After=network-online.target mosquitto.service
 Wants=network-online.target
 
 [Service]
@@ -8,6 +8,9 @@ User=thesis
 WorkingDirectory=/home/thesis/geosentry-dashboard
 Environment=GEOSENTRY_HOST=0.0.0.0
 Environment=GEOSENTRY_PORT=5000
+# Live data: the node's uplinks from ChirpStack via the local Mosquitto (127.0.0.1:1883, no login).
+# Set it to sim for the synthetic flume run instead.
+Environment=GEOSENTRY_SOURCE=lorawan
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/home/thesis/geosentry-dashboard/venv/bin/python app.py
 Restart=always
