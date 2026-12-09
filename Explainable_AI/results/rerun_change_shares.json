@@ -1,0 +1,53 @@
+{
+  "LIME_default_seed_reruns": {
+    "by_group": {
+      "clear_safe": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.3333333333333333
+      },
+      "clear_risk": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.0
+      },
+      "borderline": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.2
+      }
+    }
+  },
+  "LIME_seed_reruns": {
+    "any_main_factor_change_share": 0.1,
+    "any_ranking_change_share": 0.325,
+    "by_group": {
+      "clear_safe": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.13333333333333333
+      },
+      "clear_risk": {
+        "readings_whose_main_factor_changes": 0.03333333333333333,
+        "readings_whose_ranking_changes": 0.3
+      },
+      "borderline": {
+        "readings_whose_main_factor_changes": 0.18333333333333332,
+        "readings_whose_ranking_changes": 0.43333333333333335
+      }
+    }
+  },
+  "SHAP_background_reruns": {
+    "by_group": {
+      "clear_safe": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.0
+      },
+      "clear_risk": {
+        "readings_whose_main_factor_changes": 0.0,
+        "readings_whose_ranking_changes": 0.0
+      },
+      "borderline": {
+        "readings_whose_main_factor_changes": 0.016666666666666666,
+        "readings_whose_ranking_changes": 0.1
+      }
+    }
+  },
+  "n_runs": 10
+}
