@@ -10,14 +10,17 @@ The sensor node firmware is in [`../sensor-node`](../sensor-node), and the paylo
 ```
 T-Beam node --LoRaWAN AS923--> RAK5146 --> packet forwarder --> ChirpStack v4 --> MQTT (Mosquitto)
                                                                                     |--> mqtt-firebase-bridge --> Firebase RTDB
-                                                                                    '--> Flask dashboard (planned)
+                                                                                    '--> GeoSentry dashboard (Flask, port 5000)
 ```
 
 ## Current Status
 
-**End-to-end path verified (2026-12-09).** Sensor node N1 joins through the RAK5146, ChirpStack decodes its
-uplinks, and the bridge writes them to Firebase every 15 s (bench test: RSSI about -55 dBm, SNR about 13.5 dB).
-Pending: feeding uplinks into the dashboard.
+**End-to-end path verified (2026-12-09).** Sensor node N1 joins through the RAK5146 and sends an uplink every 15 s.
+On the bench the gateway hears it at about -55 to -60 dBm, SNR about 13.5 dB. ChirpStack decodes each uplink, then:
+
+- the bridge writes it to Firebase;
+- the dashboard on port 5000 shows it live and scores it with the risk model. That model is still a placeholder
+  until XGBoost is trained.
 
 ## Hardware
 
@@ -35,12 +38,15 @@ Pending: feeding uplinks into the dashboard.
 | Network server | ChirpStack v4.20 + ChirpStack Gateway Bridge, region `as923` (MQTT topic prefix `as923/`), web UI on port 8080 | `chirpstack`, `chirpstack-gateway-bridge` |
 | Supporting services | Mosquitto (MQTT), Redis, PostgreSQL | `mosquitto`, `redis-server`, `postgresql` |
 | Firebase bridge | [`mqtt-firebase-bridge/`](mqtt-firebase-bridge) in `~/mqtt-firebase-bridge` | `mqtt-firebase-bridge` |
-| Dashboard | Flask app from `dashboard/` (branch `feature/dashboard`) in `~/geosentry-dashboard`, port 5000 | `geosentry-dashboard` |
+| Dashboard | Flask app from `dashboard/` (branch `feature/dashboard`) in `~/geosentry-dashboard`, port 5000. It subscribes to ChirpStack's uplink events on Mosquitto | `geosentry-dashboard` |
 
 Check everything at once: `systemctl is-active lora-pkt-fwd chirpstack chirpstack-gateway-bridge mosquitto mqtt-firebase-bridge geosentry-dashboard`
 
 In the lab the Pi joins the laptop's Windows hotspot and is reached at `192.168.137.22`
-(ChirpStack: `http://192.168.137.22:8080`, dashboard: `http://192.168.137.22:5000`).
+(ChirpStack: `http://192.168.137.22:8080`, dashboard: `http://192.168.137.22:5000`). It auto-joins only the hotspot
+(`autoconnect-priority 100`, `autoconnect-retries 0` = keep retrying) and rejoins about a minute after the hotspot
+comes back. Other saved Wi-Fi networks are manual only: `sudo nmcli connection up <name>`. On the laptop, turn off
+the hotspot's **Power saving**, or Windows switches the hotspot off after 5 minutes with no device connected.
 
 ## ChirpStack configuration
 
@@ -121,7 +127,10 @@ Backup images and the Pi's own configuration files are also stored separately.
 - Deployed the MQTT-to-Firebase bridge as a service; test write verified in Firebase.
 - Deployed the Flask dashboard on the Pi as a service (still on simulated data).
 - Flashed the sensor node; its join and decoded uplinks reach ChirpStack and Firebase (2026-12-09).
+- Fed the uplinks into the Flask dashboard over MQTT in place of its simulator (2026-12-09). Each prediction is
+  stored 0.23 to 0.26 s after ChirpStack receives the uplink. Most of that is ChirpStack's 200 ms deduplication
+  wait.
 
 ### Pending
-- Feed ChirpStack uplinks into the Flask dashboard (replace its simulator).
-- Measure end-to-end latency (target < 5 s, section 3.5.2).
+- Measure end-to-end latency (target < 5 s, section 3.5.2). The node sends every 15 s, so a change can wait up to
+  one uplink interval before it leaves the node.
